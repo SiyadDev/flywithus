@@ -1,7 +1,8 @@
 ---
-// A side-on plane that lands at each section's Gate label and takes off again.
+// A side-on plane that lands at the Departures gate label (Gate 05) and takes off again.
+// (The other gate labels have their own small scenes: GateScenes.astro.)
 //
-// - Every `.gate` label gets a short runway beside it (added at runtime; it's decoration).
+// - The label gets a short runway beside it (added at runtime; it's decoration).
 // - Scrolling down: as a gate rises into view the plane glides in from the left, flares,
 //   touches down main gear first, lowers its nose and rolls to a stop. As the gate nears
 //   the top it accelerates, rotates about its main wheels, lifts off, retracts its gear and
@@ -142,7 +143,7 @@
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const deg = (r: number) => (r * 180) / Math.PI;
 
-  const gates: Gate[] = [...document.querySelectorAll<HTMLElement>('main > section:not(.hero) .gate')].map((gate) => {
+  const gates: Gate[] = [...document.querySelectorAll<HTMLElement>('#destinations .gate')].map((gate) => {
     const row = document.createElement('div');
     row.className = 'gate-row' + (gate.classList.contains('on-dark') ? ' on-dark' : '');
     gate.before(row);

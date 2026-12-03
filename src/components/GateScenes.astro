@@ -1,0 +1,791 @@
+---
+// A small living scene beside each Gate label, cast from that section's subject: the same
+// idea as the plane that lands at Departures (GateLanding.astro), but each one its own.
+//
+//   02 Services        a baggage tug pulls in towing three carts of luggage; the carts
+//                      bunch up as it brakes, then it tows them away again.
+//   03 Book            a boarding pass slides into the gate reader, the beam scans it and
+//                      the light turns green.
+//   04 Before you      passport, papers and photo drop into an open suitcase, the lid
+//      visit           shuts and the suitcase hops as it latches.
+//   06 How it works    "from your plan to your seat": a traveller wheels their bag to a
+//                      seat and sits down.
+//   07 Questions       the counter bell is rung, twice.
+//   08 Visit us        a Kerala auto-rickshaw pulls up, headlight blinking, and drives off
+//                      with a puff when you move on.
+//
+// Each plays as its gate rises into view (from the side you're scrolling from) and leaves
+// as it scrolls away. Fixtures (the reader, the seat, the bell) stay put. Off screen, or with
+// reduced or paused motion, a scene just shows its resting picture. Scenes live in a strip
+// beside the label that fades at its ends, so movers appear from behind the label and slip
+// away at the far end.
+---
+
+<style is:global>
+  .gsc {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 300px;
+    margin-left: 14px;
+    color: var(--navy);
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 18px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 18px), transparent);
+  }
+  .gate-row.on-dark .gsc {
+    color: #fff;
+  }
+  .gsc.off {
+    visibility: hidden;
+  }
+  .gsc svg {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    overflow: visible;
+  }
+  .gsc .ink {
+    fill: currentColor;
+  }
+  .gsc .line {
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .gsc .sig {
+    fill: var(--signal);
+  }
+  .gsc .sky {
+    fill: var(--sky);
+  }
+  .gsc .paper {
+    fill: #fff;
+    stroke: currentColor;
+    stroke-width: 1;
+  }
+  /* fixtures that must read on navy and on paper alike */
+  .gsc .post {
+    fill: currentColor;
+    fill-opacity: 0.14;
+    stroke: currentColor;
+    stroke-opacity: 0.6;
+    stroke-width: 1.2;
+  }
+  .gsc .screen {
+    fill: #030824;
+  }
+  .gsc .navy {
+    fill: var(--navy);
+  }
+  .gsc .ground {
+    stroke: currentColor;
+    stroke-opacity: 0.18;
+    stroke-width: 1.5;
+    stroke-dasharray: 2 4;
+  }
+  .gsc .glass {
+    fill: currentColor;
+    fill-opacity: 0.25;
+  }
+  .gsc .wheel {
+    fill: currentColor;
+  }
+  .gsc .hub {
+    fill: var(--signal);
+  }
+</style>
+
+<script>
+  import { onScroll, reduceMotion, motionPaused, onPauseChange } from '../scripts/frame';
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const H = 34; // scene height; the ground is the bottom edge, level with the label's foot
+  const G = H - 1; // ground line y
+
+  const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, parent?: Element) => {
+    const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, String(attrs[k]));
+    parent?.append(n);
+    return n;
+  };
+  const g = (parent: Element, cls = '') => el('g', cls ? { class: cls } : {}, parent);
+  const at = (n: SVGElement, x: number, y = 0, r = 0, sx = 1, sy = 1) =>
+    n.setAttribute('transform', `translate(${x} ${y}) rotate(${r}) scale(${sx} ${sy})`);
+
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  const smooth = (e: number) => e * e * (3 - 2 * e);
+  const outQuad = (u: number) => 1 - (1 - u) * (1 - u);
+  const inOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+  const back = (u: number) => 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2; // ease-out with a small overshoot
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  // frame loop for `dur` seconds; step gets progress 0..1, elapsed seconds, frame dt
+  const run = (dur: number, step: (u: number, t: number, dt: number) => void) =>
+    new Promise<void>((done) => {
+      const t0 = performance.now();
+      let last = t0;
+      const tick = (now: number) => {
+        const t = (now - t0) / 1000;
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        step(Math.min(1, t / dur), t, dt);
+        if (t < dur) requestAnimationFrame(tick);
+        else done();
+      };
+      requestAnimationFrame(tick);
+    });
+
+  type Scene = {
+    min: number; // narrowest strip it fits in
+    mirror?: boolean; // vehicles turn to face the way you scroll; fixtures (reader, seat…) stay put
+    build(root: SVGGElement, W: number): void;
+    enter(W: number): Promise<void>;
+    leave(W: number): Promise<void>;
+    rest(on: boolean, W: number): void;
+  };
+
+  /* ───────────────────────── vehicles ───────────────────────── */
+  const wheel = (parent: Element, x: number, r: number) => {
+    const w = g(parent);
+    el('circle', { cx: 0, cy: 0, r, class: 'wheel' }, w);
+    el('circle', { cx: 0, cy: 0, r: r * 0.38, class: 'hub' }, w);
+    el('rect', { x: -0.5, y: -r * 0.9, width: 1, height: r * 0.5, class: 'hub' }, w); // a spoke, so it visibly turns
+    at(w, x, G - r);
+    return { w, x, r };
+  };
+  const spin = (ws: { w: SVGGElement; x: number; r: number }[], dist: number) =>
+    ws.forEach((k) => at(k.w, k.x, G - k.r, ((dist / k.r) * 180) / Math.PI));
+
+  // baggage tug + three carts
+  const tug = (): Scene => {
+    let body: SVGGElement;
+    let carts: { g: SVGGElement; ws: ReturnType<typeof wheel>[] }[] = [];
+    let tugWs: ReturnType<typeof wheel>[] = [];
+    const TUG = 24;
+    const CART = 20;
+    const GAP = 4;
+    const LEN = TUG + 3 * (CART + GAP);
+    let pos: number[] = [];
+    let vel: number[] = [];
+    let pitch = 0;
+
+    const draw = (front: number, dt: number, acc: number) => {
+      // the tug's nose dips when it brakes and lifts when it pulls
+      pitch += (Math.max(-5, Math.min(5, acc * 0.006)) - pitch) * (1 - Math.exp(-dt * 14));
+      at(body, front - TUG, 0);
+      body.firstElementChild!.setAttribute('transform', `rotate(${pitch} ${TUG - 5} ${G - 3})`);
+      spin(tugWs, front);
+      // each cart follows the one ahead on a springy coupling, so they bunch and stretch
+      let lead = front - TUG;
+      let leadV = vel[0];
+      carts.forEach((c, i) => {
+        const target = lead - GAP - CART;
+        const a = 260 * (target - pos[i]) - 22 * (vel[i + 1] - leadV);
+        vel[i + 1] += a * dt;
+        pos[i] += vel[i + 1] * dt;
+        pos[i] = Math.min(pos[i], lead - CART - 1.2);
+        pos[i] = Math.max(pos[i], lead - CART - GAP - 4);
+        at(c.g, pos[i], 0);
+        spin(c.ws, pos[i]);
+        lead = pos[i];
+        leadV = vel[i + 1];
+      });
+    };
+    const place = (front: number) => {
+      pos = carts.map((_, i) => front - TUG - (i + 1) * (CART + GAP));
+      vel = [0, 0, 0, 0];
+      pitch = 0;
+      draw(front, 0.016, 0);
+    };
+    const drive = (from: number, to: number, dur: number, curve: (u: number) => number) => {
+      let lastX = from;
+      let lastV = 0;
+      return run(dur, (u, _t, dt) => {
+        const x = from + (to - from) * curve(u);
+        const v = dt ? (x - lastX) / dt : 0;
+        const a = dt ? (v - lastV) / dt : 0;
+        vel[0] = v;
+        lastX = x;
+        lastV = v;
+        draw(x, dt || 0.016, a);
+      });
+    };
+    let root: SVGGElement;
+    return {
+      min: 150,
+      mirror: true,
+      build(r, W) {
+        root = r;
+        el('line', { x1: 0, y1: G + 0.5, x2: W, y2: G + 0.5, class: 'ground' }, r);
+        // carts, back to front: a low platform with luggage stacked on it
+        const bags = [
+          ['sig', 'sky'],
+          ['ink', 'sig'],
+          ['sky', 'ink'],
+        ];
+        carts = [0, 1, 2].map((i) => {
+          const c = g(r);
+          el('rect', { x: 0, y: G - 7, width: CART, height: 2.4, rx: 1, class: 'ink' }, c);
+          el('rect', { x: 2, y: G - 15, width: 9, height: 8, rx: 1.6, class: bags[i][0] }, c);
+          el('rect', { x: 11.8, y: G - 13, width: 6.4, height: 6, rx: 1.4, class: bags[i][1] }, c);
+          el('rect', { x: 5, y: G - 16.6, width: 3, height: 1.6, rx: 0.8, class: 'ink' }, c); // handle
+          el('line', { x1: CART, y1: G - 6, x2: CART + GAP, y2: G - 6, class: 'line', 'stroke-width': 1.2 }, c); // tow bar
+          const ws = [wheel(c, 4, 2.4), wheel(c, CART - 4, 2.4)];
+          return { g: c, ws };
+        });
+        body = g(r);
+        const cab = g(body);
+        // tug: low chassis, a cab with a window, and the driver's seat back
+        el('path', { d: `M0 ${G - 4} V${G - 9} H8 V${G - 17} Q8 ${G - 19} 10 ${G - 19} H17 L${TUG} ${G - 10} V${G - 4} Z`, class: 'ink' }, cab);
+        el('path', { d: `M10 ${G - 17} H16.2 L20.6 ${G - 11} H10 Z`, class: 'glass' }, cab);
+        el('rect', { x: TUG - 2.5, y: G - 9.5, width: 2.5, height: 2, rx: 0.6, class: 'sig' }, cab); // lamp
+        el('rect', { x: 0, y: G - 10.5, width: 6, height: 1.4, rx: 0.7, class: 'sig' }, cab); // flash bar
+        tugWs = [wheel(body, 5, 3.2), wheel(body, TUG - 5, 3.2)];
+      },
+      enter(W) {
+        const park = Math.max(LEN + 6, (W + LEN) / 2);
+        place(0);
+        return drive(0, park, 1.7, (u) => 1 - (1 - u) ** 2.4);
+      },
+      leave(W) {
+        const park = Math.max(LEN + 6, (W + LEN) / 2);
+        place(park);
+        return drive(park, W + LEN + 20, 1.5, (u) => u * u);
+      },
+      rest(on, W) {
+        place(on ? Math.max(LEN + 6, (W + LEN) / 2) : -40);
+        root.style.opacity = '1';
+      },
+    };
+  };
+
+  // Kerala auto-rickshaw
+  const auto = (): Scene => {
+    let body: SVGGElement;
+    let shell: SVGGElement;
+    let ws: ReturnType<typeof wheel>[] = [];
+    let lamp: SVGElement;
+    let puffs: SVGCircleElement[] = [];
+    const L = 42;
+    let pitch = 0;
+    let bob = 0;
+    let bobV = 0;
+    const draw = (x: number, dt: number, acc: number) => {
+      pitch += (Math.max(-6, Math.min(6, acc * 0.008)) - pitch) * (1 - Math.exp(-dt * 12));
+      // suspension: a small spring under the body
+      bobV += (-320 * bob - 16 * bobV + Math.abs(acc) * 0.004) * dt;
+      bob += bobV * dt;
+      at(body, x - L, 0);
+      shell.setAttribute('transform', `translate(0 ${bob}) rotate(${pitch} ${L - 8} ${G - 3})`);
+      spin(ws, x);
+    };
+    const drive = (from: number, to: number, dur: number, curve: (u: number) => number) => {
+      let lastX = from;
+      let lastV = 0;
+      return run(dur, (u, _t, dt) => {
+        const x = from + (to - from) * curve(u);
+        const v = dt ? (x - lastX) / dt : 0;
+        const a = dt ? (v - lastV) / dt : 0;
+        lastX = x;
+        lastV = v;
+        draw(x, dt || 0.016, a);
+      });
+    };
+    const settle = (x: number) =>
+      run(0.6, (_u, _t, dt) => {
+        draw(x, dt || 0.016, 0);
+      });
+    const parkAt = (W: number) => Math.max(L + 8, W * 0.62);
+    const puff = (x: number) =>
+      puffs.forEach((p, i) =>
+        p.animate(
+          [
+            { opacity: 0.45, transform: `translate(${x - L - 1}px, ${G - 5}px) scale(0.4)` },
+            { opacity: 0, transform: `translate(${x - L - 9 - i * 4}px, ${G - 9 - i * 2}px) scale(1.6)` },
+          ],
+          { duration: 650, delay: i * 120, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        ),
+      );
+    return {
+      min: 120,
+      mirror: true,
+      build(r, W) {
+        el('line', { x1: 0, y1: G + 0.5, x2: W, y2: G + 0.5, class: 'ground' }, r);
+        puffs = [0, 1, 2].map(() => el('circle', { cx: 0, cy: 0, r: 2.4, class: 'ink', opacity: 0, 'fill-opacity': 0.5 }, r));
+        body = g(r);
+        shell = g(body);
+        // side-on auto-rickshaw: the yellow canopy with its rounded hump at the back, the open
+        // passenger side, the slanted windscreen, a short front cowl over one front wheel
+        el('path', { d: `M2 ${G - 15} Q1 ${G - 29} 14 ${G - 29.5} H30 Q34.5 ${G - 29.5} 35.4 ${G - 25} L36.4 ${G - 20} H31 L29 ${G - 25.5} H14 Q8.6 ${G - 25.5} 8 ${G - 15} Z`, class: 'sig' }, shell);
+        el('path', { d: `M8 ${G - 16} Q8.6 ${G - 25.5} 14 ${G - 25.5} H29 L31 ${G - 20} V${G - 16} Z`, class: 'glass' }, shell);
+        el('path', { d: `M1.6 ${G - 5} V${G - 13.6} Q1.6 ${G - 16.4} 4.6 ${G - 16.4} H31 L36.4 ${G - 20.4} H38.4 L${L} ${G - 10} Q${L} ${G - 5} 37 ${G - 5} Z`, class: 'ink' }, shell);
+        el('line', { x1: 36.4, y1: G - 20.4, x2: 33.4, y2: G - 28.6, class: 'line', 'stroke-width': 1.3 }, shell); // windscreen frame
+        el('path', { d: `M33.9 ${G - 27.6} L36 ${G - 21} H31.6 L30 ${G - 25.4} Z`, class: 'glass' }, shell);
+        el('rect', { x: 12, y: G - 13.4, width: 13, height: 1.3, rx: 0.65, class: 'sig' }, shell); // stripe
+        lamp = el('circle', { cx: L - 2.2, cy: G - 14.6, r: 1.6, class: 'sig' }, shell);
+        ws = [wheel(body, 9, 3.6), wheel(body, L - 7, 3.2)];
+      },
+      async enter(W) {
+        bob = bobV = pitch = 0;
+        await drive(-6, parkAt(W), 1.5, (u) => 1 - (1 - u) ** 2.6);
+        bobV = -18; // settles on its springs as it stops
+        const blink = lamp.animate([{ opacity: 1 }, { opacity: 0.15 }, { opacity: 1 }], {
+          duration: 260,
+          iterations: 2,
+          delay: 120,
+        });
+        await Promise.all([settle(parkAt(W)), blink.finished]);
+      },
+      async leave(W) {
+        puff(parkAt(W));
+        await wait(160);
+        await drive(parkAt(W), W + L + 20, 1.3, (u) => u * u);
+      },
+      rest(on, W) {
+        bob = bobV = pitch = 0;
+        draw(on ? parkAt(W) : -10, 0.016, 0);
+      },
+    };
+  };
+
+  /* ───────────────────────── fixtures + movers ───────────────────────── */
+
+  // boarding pass into the gate reader
+  const scan = (): Scene => {
+    let pass: SVGGElement;
+    let beam: SVGRectElement;
+    let led: SVGCircleElement;
+    let reader: SVGGElement;
+    let rx = 0;
+    const PW = 34;
+    const into = () => rx - PW + 12; // pass x when it's in the reader
+    return {
+      min: 80,
+      build(r, W) {
+        rx = Math.min(W - 22, 150) - 18; // clear of the strip's faded end
+        pass = g(r);
+        // the pass: body + stub, a perforation and a barcode
+        el('rect', { x: 0, y: G - 20, width: PW, height: 15, rx: 2.4, class: 'paper' }, pass);
+        el('line', { x1: 24, y1: G - 19, x2: 24, y2: G - 6, class: 'line', 'stroke-width': 0.8, 'stroke-dasharray': '1.4 1.4' }, pass);
+        el('rect', { x: 3.5, y: G - 17, width: 12, height: 2, rx: 1, class: 'sig' }, pass);
+        for (let i = 0; i < 6; i++)
+          el('rect', { x: 26.2 + i * 1.2, y: G - 17, width: i % 2 ? 0.5 : 0.8, height: 9, class: 'navy' }, pass);
+        el('rect', { x: 3.5, y: G - 12.5, width: 16, height: 1.2, rx: 0.6, class: 'navy', opacity: 0.35 }, pass);
+        el('rect', { x: 3.5, y: G - 9.8, width: 10, height: 1.2, rx: 0.6, class: 'navy', opacity: 0.35 }, pass);
+        // the reader: a post with a slot, a scan window and a status light
+        reader = g(r);
+        el('rect', { x: rx, y: G - 30, width: 18, height: 30, rx: 3, class: 'post' }, reader);
+        el('rect', { x: rx + 3, y: G - 26, width: 12, height: 9, rx: 1.6, class: 'screen' }, reader);
+        beam = el('rect', { x: rx + 3.5, y: G - 26, width: 11, height: 1.4, rx: 0.7, fill: '#ff4d4d', opacity: 0 }, reader);
+        el('rect', { x: rx - 1.5, y: G - 14, width: 4, height: 11, rx: 1, class: 'post' }, reader); // slot lip
+        led = el('circle', { cx: rx + 9, cy: G - 8.5, r: 1.8, fill: '#94a3b8' }, reader);
+        led.style.transformBox = 'fill-box';
+        led.style.transformOrigin = 'center';
+      },
+      async enter() {
+        led.setAttribute('fill', '#94a3b8');
+        await run(0.75, (u) => at(pass, -PW + (into() + PW) * back(u), 0));
+        // two passes of the red beam over the window
+        await beam
+          .animate(
+            [
+              { opacity: 1, transform: 'translateY(0)' },
+              { opacity: 1, transform: 'translateY(7.6px)' },
+            ],
+            { duration: 230, iterations: 2, direction: 'alternate', easing: 'ease-in-out' },
+          )
+          .finished;
+        led.setAttribute('fill', '#22c55e');
+        led.animate(
+          [
+            { transform: 'scale(1)', opacity: 1 },
+            { transform: 'scale(1.8)', opacity: 0.6 },
+            { transform: 'scale(1)', opacity: 1 },
+          ],
+          { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+        // the reader hands it back a little
+        await run(0.35, (u) => at(pass, into() - 7 * inOut(u), 0));
+      },
+      async leave() {
+        const x0 = into() - 7;
+        await run(0.6, (u) => at(pass, x0 - (x0 + PW + 6) * u * u, 0));
+        led.setAttribute('fill', '#94a3b8');
+      },
+      rest(on) {
+        at(pass, on ? into() - 7 : -PW - 6, 0);
+        led.setAttribute('fill', on ? '#22c55e' : '#94a3b8');
+      },
+    };
+  };
+
+  // packing the suitcase
+  const pack = (): Scene => {
+    let lid: SVGGElement;
+    let caseG: SVGGElement;
+    let items: SVGGElement[] = [];
+    let latch: SVGRectElement;
+    let cx = 0;
+    const CW = 38;
+    const top = G - 18; // top of the case body
+    return {
+      min: 80,
+      build(r, W) {
+        cx = Math.min(W * 0.42, 70, W - CW - 20); // clear of the strip's faded end
+        caseG = g(r);
+        // wheels, body, then the items (they sit inside), then the lid
+        wheel(caseG, cx + 6, 2);
+        wheel(caseG, cx + CW - 6, 2);
+        el('rect', { x: cx, y: top, width: CW, height: 15, rx: 3.5, class: 'ink' }, caseG);
+        el('rect', { x: cx + 4, y: top + 4, width: CW - 8, height: 1.4, rx: 0.7, class: 'sig', opacity: 0.9 }, caseG);
+        const kinds = [
+          (p: SVGGElement) => {
+            el('rect', { x: -4, y: -11, width: 8, height: 11, rx: 1.2, class: 'sky' }, p); // passport
+            el('circle', { cx: 0, cy: -6.5, r: 1.8, class: 'sig' }, p);
+          },
+          (p: SVGGElement) => {
+            el('rect', { x: -4.5, y: -12, width: 9, height: 12, rx: 0.8, class: 'paper' }, p); // papers
+            el('rect', { x: -2.6, y: -9, width: 5, height: 0.9, class: 'ink', opacity: 0.4 }, p);
+            el('rect', { x: -2.6, y: -6.6, width: 5, height: 0.9, class: 'ink', opacity: 0.4 }, p);
+          },
+          (p: SVGGElement) => {
+            el('rect', { x: -3.5, y: -8, width: 7, height: 8, rx: 1, class: 'sig' }, p); // photo
+            el('circle', { cx: 0, cy: -5, r: 1.6, class: 'ink', opacity: 0.6 }, p);
+          },
+        ];
+        // the open case's inside: only what pokes above the rim is visible, and the lid covers it
+        const id = `gsc-rim-${Math.random().toString(36).slice(2, 8)}`;
+        const cp = el('clipPath', { id }, r);
+        el('rect', { x: -1000, y: -1000, width: 3000, height: 1000 + top + 0.5 }, cp);
+        const inner = g(r);
+        inner.setAttribute('clip-path', `url(#${id})`);
+        items = kinds.map((k) => {
+          const p = g(inner);
+          k(p);
+          return p;
+        });
+        lid = g(r);
+        el('rect', { x: 0, y: -5.4, width: CW, height: 5.8, rx: 2.6, class: 'ink' }, lid);
+        el('rect', { x: 4, y: -3.2, width: CW - 8, height: 1, rx: 0.5, class: 'sig', opacity: 0.7 }, lid);
+        el('rect', { x: CW / 2 - 5, y: -8, width: 10, height: 2.8, rx: 1.4, class: 'line', 'stroke-width': 1.4 }, lid); // handle
+        latch = el('rect', { x: CW - 6, y: -1.6, width: 3, height: 3, rx: 0.6, class: 'sig', opacity: 0 }, lid);
+      },
+      async enter() {
+        const slots = [cx + 9, cx + 19, cx + 29];
+        items.forEach((p) => at(p, 0, 0, 0, 1, 1));
+        items.forEach((p) => p.setAttribute('opacity', '0'));
+        at(lid, cx, top + 0.2, -118); // open, hinged at the back
+        at(caseG, 0, 0);
+        latch.setAttribute('opacity', '0');
+        // each item drops in with gravity and squashes as it lands
+        await Promise.all(
+          items.map(async (p, i) => {
+            await wait(i * 200);
+            p.setAttribute('opacity', '1');
+            const y0 = top - 26;
+            const y1 = top + [8, 8.5, 6.5][i];
+            await run(0.34, (u) => at(p, slots[i], y0 + (y1 - y0) * u * u, (1 - u) * (i - 1) * 18));
+            await run(0.18, (u) => {
+              const s = Math.sin(u * Math.PI);
+              at(p, slots[i], y1, 0, 1 + 0.18 * s, 1 - 0.22 * s);
+            });
+          }),
+        );
+        // the lid swings shut (gravity: it speeds up), lands, the case hops, the latch catches
+        await run(0.34, (u) => at(lid, cx, top + 0.2, -118 * (1 - u * u)));
+        latch.setAttribute('opacity', '1');
+        latch.animate([{ opacity: 1 }, { opacity: 0.2 }, { opacity: 1 }], { duration: 300, delay: 80 });
+        await run(0.32, (u) => {
+          const hop = Math.sin(u * Math.PI) * 3.2;
+          at(caseG, 0, -hop);
+          at(lid, cx, top + 0.2 - hop);
+          items.forEach((p, i) => at(p, slots[i], top + [8, 8.5, 6.5][i] - hop));
+        });
+      },
+      async leave() {
+        await run(0.5, (u) => {
+          const x = 12 * inOut(u);
+          caseG.setAttribute('opacity', String(1 - u));
+          lid.setAttribute('opacity', String(1 - u));
+          at(caseG, x, 0);
+          at(lid, cx + x, top + 0.2);
+        });
+        caseG.setAttribute('opacity', '1');
+        lid.setAttribute('opacity', '1');
+        at(caseG, 0, 0);
+        at(lid, cx, top + 0.2, -118);
+        items.forEach((p) => p.setAttribute('opacity', '0'));
+      },
+      rest(on) {
+        caseG.setAttribute('opacity', '1');
+        lid.setAttribute('opacity', '1');
+        at(caseG, 0, 0);
+        at(lid, cx, top + 0.2, on ? 0 : -118);
+        const slots = [cx + 9, cx + 19, cx + 29];
+        items.forEach((p, i) => {
+          p.setAttribute('opacity', on ? '1' : '0');
+          at(p, slots[i], top + [8, 8.5, 6.5][i]);
+        });
+        latch.setAttribute('opacity', on ? '1' : '0');
+      },
+    };
+  };
+
+  // a traveller wheels their bag to a seat and sits down
+  const seat = (): Scene => {
+    let who: SVGGElement;
+    let torso: SVGGElement;
+    let legA: SVGLineElement;
+    let legB: SVGLineElement;
+    let arm: SVGLineElement;
+    let bag: SVGGElement;
+    let sx = 0;
+    const standAt = () => sx - 9;
+    const pose = (x: number, phase: number, sit: number) => {
+      // walking: legs swing, the body bobs. Sitting: they turn round, lower onto the cushion
+      // with their back to the seat back, legs out in front
+      const swing = Math.sin(phase) * 26 * (1 - sit);
+      const bobY = -Math.abs(Math.sin(phase)) * 0.9 * (1 - sit);
+      const turned = sit > 0.45;
+      at(who, x + sit * 8, bobY + sit * 1.2, 0, turned ? -1 : 1, 1);
+      torso.setAttribute('transform', `rotate(${-6 * sit} 0 -8)`);
+      legA.setAttribute('transform', `rotate(${swing - 80 * sit} 0 -8)`);
+      legB.setAttribute('transform', `rotate(${-swing - 72 * sit} 0 -8)`);
+      arm.setAttribute('opacity', String(1 - sit));
+      // the bag rolls along behind on its handle, and stays put by the seat
+      at(bag, x - 10, 0);
+    };
+    return {
+      min: 120,
+      build(r, W) {
+        sx = Math.min(W - 18, 130);
+        el('line', { x1: 0, y1: G + 0.5, x2: W, y2: G + 0.5, class: 'ground' }, r);
+        // the seat (side on): back, cushion, armrest, leg
+        const s = g(r);
+        el('path', { d: `M${sx + 7} ${G - 24} Q${sx + 10} ${G - 24} ${sx + 10} ${G - 21} L${sx + 9} ${G - 6} H${sx + 5.6} L${sx + 4.6} ${G - 21} Q${sx + 4.6} ${G - 24} ${sx + 7} ${G - 24} Z`, class: 'ink' }, s);
+        el('rect', { x: sx - 8, y: G - 8.6, width: 17, height: 3.2, rx: 1.6, class: 'ink' }, s);
+        el('rect', { x: sx - 5, y: G - 13.4, width: 10, height: 1.8, rx: 0.9, class: 'sig' }, s);
+        el('line', { x1: sx, y1: G - 5.4, x2: sx, y2: G, class: 'line', 'stroke-width': 1.6 }, s);
+        // the bag: body, handle and a wheel
+        bag = g(r);
+        el('rect', { x: -4, y: G - 9, width: 7, height: 7.6, rx: 1.6, class: 'sig' }, bag);
+        el('circle', { cx: -2.5, cy: G - 0.9, r: 1, class: 'ink' }, bag);
+        el('line', { x1: 2.6, y1: G - 9, x2: 4.4, y2: G - 13.5, class: 'line', 'stroke-width': 1 }, bag);
+        // the traveller (feet on the ground at their origin)
+        who = g(r);
+        const body = g(who);
+        body.setAttribute('transform', `translate(0 ${G})`);
+        legA = el('line', { x1: 0, y1: -8, x2: 0, y2: 0, class: 'line', 'stroke-width': 2.2 }, body);
+        legB = el('line', { x1: 0, y1: -8, x2: 0, y2: 0, class: 'line', 'stroke-width': 2.2, opacity: 0.75 }, body);
+        torso = g(body);
+        el('line', { x1: 0, y1: -8, x2: 0.6, y2: -16, class: 'line', 'stroke-width': 3.2 }, torso);
+        el('circle', { cx: 1, cy: -19.6, r: 2.8, class: 'ink' }, torso);
+        arm = el('line', { x1: 0.4, y1: -14, x2: -6, y2: -11, class: 'line', 'stroke-width': 1.6 }, torso);
+      },
+      async enter() {
+        const from = -12;
+        const to = standAt();
+        const STRIDE = 7;
+        await run((to - from) / 80, (u) => {
+          const x = from + (to - from) * inOut(u);
+          pose(x, ((x - from) / STRIDE) * Math.PI, 0);
+        });
+        await wait(90);
+        await run(0.45, (u) => pose(to, 0, smooth(u)));
+      },
+      async leave(W) {
+        const from = standAt();
+        await run(0.35, (u) => pose(from, 0, 1 - smooth(u)));
+        const to = W + 20;
+        await run((to - from) / 110, (u) => {
+          const x = from + (to - from) * u * u;
+          pose(x, ((x - from) / 7) * Math.PI, 0);
+        });
+      },
+      rest(on) {
+        pose(on ? standAt() : -30, 0, on ? 1 : 0);
+      },
+    };
+  };
+
+  // the counter bell
+  const bell = (): Scene => {
+    let dome: SVGGElement;
+    let knob: SVGRectElement;
+    let waves: SVGPathElement[] = [];
+    let bx = 0;
+    const ding = async () => {
+      knob.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(1.8px)' }, { transform: 'translateY(0)' }], {
+        duration: 160,
+        easing: 'ease-out',
+      });
+      waves.forEach((w, i) =>
+        w.animate(
+          [
+            { opacity: 0.8, transform: 'scale(0.6)' },
+            { opacity: 0, transform: 'scale(1.5)' },
+          ],
+          { duration: 620, delay: 60 + i * 90, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        ),
+      );
+      // the dome rings: a quick, decaying wobble
+      await run(0.55, (_u, t) => {
+        const a = Math.sin(t * 52) * 6 * Math.exp(-t * 7);
+        dome.setAttribute('transform', `rotate(${a} ${bx} ${G - 3})`);
+      });
+    };
+    return {
+      min: 70,
+      build(r, W) {
+        bx = Math.min(W * 0.4, 46);
+        el('rect', { x: bx - 13, y: G - 3, width: 26, height: 3, rx: 1.5, class: 'ink' }, r);
+        dome = g(r);
+        el('path', { d: `M${bx - 10} ${G - 3.4} A10 10 0 0 1 ${bx + 10} ${G - 3.4} Z`, class: 'sig' }, dome);
+        el('path', { d: `M${bx - 6} ${G - 9} A6.4 6.4 0 0 1 ${bx - 1} ${G - 12.4}`, class: 'line', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 1.2 }, dome);
+        knob = el('rect', { x: bx - 1.6, y: G - 16.5, width: 3.2, height: 3.6, rx: 1.4, class: 'ink' }, dome);
+        // ring waves either side of the dome
+        waves = [1, -1, 1, -1].map((side, i) => {
+          const rr = 13 + (i >> 1) * 5;
+          const w = el(
+            'path',
+            {
+              d: `M${bx + side * rr * 0.64} ${G - 3 - rr * 0.78} A${rr} ${rr} 0 0 ${side > 0 ? 1 : 0} ${bx + side * rr * 0.92} ${G - 3 - rr * 0.38}`,
+              class: 'line',
+              'stroke-width': 1.3,
+              opacity: 0,
+            },
+            r,
+          );
+          w.style.transformOrigin = `${bx}px ${G - 3}px`;
+          return w;
+        });
+      },
+      async enter() {
+        await wait(120);
+        await ding();
+        await wait(60);
+        await ding();
+      },
+      async leave() {},
+      rest() {
+        dome.setAttribute('transform', '');
+      },
+    };
+  };
+
+  /* ───────────────────────── wiring ───────────────────────── */
+  const SCENES: Record<string, () => Scene> = {
+    services: tug,
+    book: scan,
+    documents: pack,
+    how: seat,
+    faq: bell,
+    visit: auto,
+  };
+  const BAND_TOP = 0.28; // a scene is "on" while its strip is between these
+  const BAND_BOTTOM = 0.8; // fractions of the viewport height
+  const wide = window.matchMedia('(min-width: 768px)');
+  const still = () => reduceMotion || motionPaused();
+
+  type Slot = {
+    strip: HTMLElement;
+    svg: SVGSVGElement;
+    flip: SVGGElement;
+    scene: Scene;
+    make: () => Scene;
+    W: number;
+    occupied: boolean;
+    shown: boolean;
+    dir: 1 | -1;
+    busy: boolean;
+  };
+
+  const slots: Slot[] = [];
+  document.querySelectorAll<HTMLElement>('main > section:not(.hero)').forEach((section) => {
+    const make = SCENES[section.id];
+    const gate = section.querySelector<HTMLElement>('.gate');
+    if (!make || !gate) return;
+    const row = document.createElement('div');
+    row.className = 'gate-row' + (gate.classList.contains('on-dark') ? ' on-dark' : '');
+    gate.before(row);
+    const strip = document.createElement('span');
+    strip.className = 'gsc';
+    strip.setAttribute('aria-hidden', 'true');
+    row.append(gate, strip);
+    const svg = el('svg', { height: H }) as SVGSVGElement;
+    strip.append(svg);
+    const flip = el('g', {}, svg) as SVGGElement;
+    slots.push({ strip, svg, flip, scene: make(), make, W: 0, occupied: false, shown: false, dir: 1, busy: false });
+  });
+
+  const build = (s: Slot) => {
+    s.W = s.strip.clientWidth;
+    s.strip.classList.toggle('off', s.W < s.scene.min);
+    s.svg.setAttribute('width', String(s.W));
+    s.flip.replaceChildren();
+    s.scene = s.make();
+    s.scene.build(s.flip, s.W);
+    s.scene.rest(s.shown, s.W);
+  };
+  // scenes are drawn left to right; the other direction is the same scene mirrored
+  const face = (s: Slot) =>
+    s.flip.setAttribute('transform', s.dir === 1 || !s.scene.mirror ? '' : `translate(${s.W} 0) scale(-1 1)`);
+
+  const onScreen = (s: Slot) => {
+    const r = s.strip.getBoundingClientRect();
+    return r.bottom > 0 && r.top < window.innerHeight;
+  };
+
+  const sync = async (s: Slot) => {
+    if (s.busy || s.occupied === s.shown) return;
+    const on = s.occupied;
+    if (still() || !onScreen(s) || s.strip.classList.contains('off')) {
+      s.shown = on;
+      s.scene.rest(on, s.W);
+      return;
+    }
+    s.busy = true;
+    face(s);
+    await (on ? s.scene.enter(s.W) : s.scene.leave(s.W));
+    s.shown = on;
+    s.scene.rest(on, s.W);
+    s.busy = false;
+    sync(s); // the scroll may have moved on meanwhile
+  };
+
+  let lastY = window.scrollY;
+  const check = () => {
+    const vh = window.innerHeight;
+    const sy = window.scrollY;
+    slots.forEach((s) => {
+      const r = s.strip.getBoundingClientRect();
+      const y = (r.top + r.height / 2) / vh;
+      const inBand = y > BAND_TOP && y < BAND_BOTTOM;
+      if (inBand === s.occupied) return;
+      const down = sy !== lastY ? sy > lastY : inBand ? y > 0.5 : y <= BAND_TOP;
+      // like the plane: phones arrive from the left when scrolling down, wider screens from the right
+      s.dir = down !== wide.matches ? 1 : -1;
+      s.occupied = inBand;
+      sync(s);
+    });
+    lastY = sy;
+  };
+
+  const vh = window.innerHeight;
+  slots.forEach((s) => {
+    const r = s.strip.getBoundingClientRect();
+    const y = (r.top + r.height / 2) / vh;
+    s.occupied = s.shown = y > BAND_TOP && y < BAND_BOTTOM;
+    build(s);
+  });
+  onScroll(check);
+  new ResizeObserver(() => check()).observe(document.querySelector('main')!);
+  let rt: number | undefined;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = window.setTimeout(() => slots.forEach((s) => !s.busy && build(s)), 150);
+  });
+  onPauseChange(() => slots.forEach((s) => sync(s)));
+</script>
