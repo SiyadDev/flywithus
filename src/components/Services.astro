@@ -27,7 +27,7 @@ const ask = (t: string) => wa(`Hi Fly With Us, I need help with ${t}.`);
         featured.map((s, i) => (
           <a class={`feat feat-${i}`} href={ask(s.title)} target="_blank" rel="noopener" data-reveal="clip" style={`--d:${i}`}>
             {s.image && (
-              <Picture src={s.image} formats={['avif', 'webp']} widths={[480, 800, 1200]} sizes={i === 0 ? '(min-width: 760px) 56vw, 100vw' : '(min-width: 760px) 42vw, 100vw'} alt="" loading="lazy" decoding="async" />
+              <Picture src={s.image} formats={['avif', 'webp']} widths={[480, 800, 1200, 1600]} sizes={i === 0 ? '(min-width: 760px) 56vw, 100vw' : '(min-width: 760px) 42vw, 100vw'} alt="" loading="lazy" decoding="async" />
             )}
             <span class="feat-shade" />
             <span class="feat-no mono">{String(i + 1).padStart(2, '0')}</span>
@@ -87,6 +87,10 @@ const ask = (t: string) => wa(`Hi Fly With Us, I need help with ${t}.`);
     }
     .feat-0 {
       grid-row: span 2;
+    }
+    /* keep the wing tip in view on the tall card */
+    .feat-0 :global(img) {
+      object-position: 100% 50%;
     }
   }
   @media (max-width: 759px) {

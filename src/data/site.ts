@@ -26,7 +26,7 @@ export const business = {
   addressShort: 'Opp. Police Station, Mannarkkad',
   phones: [
     { label: '+91 94475 00151', tel: '+919447500151' },
-    { label: '+91 95268 09621', tel: '+919526809621' },
+    { label: '+91 86067 00151', tel: '+918606700151' },
   ],
   whatsapp: '919447500151',
   email: 'flywithusmkd@gmail.com',
@@ -124,7 +124,7 @@ export const services: Service[] = [
   },
   {
     id: 'resort',
-    title: 'Resort Booking',
+    title: 'Hotel & Resort Booking',
     short: 'Stays & getaways',
     body: 'Holiday stays and resort bookings to go with your tickets — one place for the whole trip.',
     icon: 'palm',
@@ -268,6 +268,8 @@ export const ratingBreakdown = reviewData.breakdown;
 
 export const photoCredits = [
   { what: 'Sky', who: 'Harry Knight (CC0)', url: 'https://commons.wikimedia.org/wiki/File:In_flight_above_scattered_clouds_(Unsplash).jpg' },
+  { what: 'Flight Tickets', who: 'U.S. Department of Agriculture (public domain)', url: 'https://commons.wikimedia.org/wiki/File:A_wing_tip_of_an_airplane_(40118125441).jpg' },
+  { what: 'Tourist Visa', who: 'Artem Beliaikin (CC0)', url: 'https://commons.wikimedia.org/wiki/File:Couple_of_tourist_in_the_jungle_of_Bali_island.jpg' },
   { what: 'Dubai', who: 'imran shahabuddin (CC BY 2.0)', url: 'https://commons.wikimedia.org/wiki/File:Burj_Khalifa_(worlds_tallest_building)_and_the_Dubai_skyline_(25781049892).jpg' },
   { what: 'Riyadh', who: 'B.alotaby (CC BY-SA 4.0)', url: 'https://commons.wikimedia.org/wiki/File:Riyadh_Skyline_showing_the_King_Abdullah_Financial_District_(KAFD)_and_the_famous_Kingdom_Tower_.jpg' },
   { what: 'Doha', who: 'Zairon (CC BY 4.0)', url: 'https://commons.wikimedia.org/wiki/File:Doha_Skyline_02.jpg' },

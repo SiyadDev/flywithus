@@ -8,27 +8,24 @@ const { size = 'sm', tone = 'navy', sub = false } = Astro.props;
 ---
 
 <span class={`logo logo-${size} tone-${tone}`}>
-  <span class="logo-script">Travel The World</span>
-  <span class="logo-word">FLY WITH US</span>
+  <span class="logo-word" aria-label="Fly With Us">FLY <svg class="wmark" viewBox="0 0 135 90" aria-hidden="true"><path fill="currentColor" d="M0 0H26L47 55L74 0H98L54 90H34ZM38 0H59L88 59L109 0H135L103 90H82Z"/></svg>ITH US</span>
   {sub && <span class="logo-sub"><i></i>Tours &amp; Travels<i></i></span>}
 </span>
 
 <style>
+  /* the W from the original logo: two overlapping V's with crossed middle strokes */
+  .logo-word :global(.wmark) {
+    height: 0.7em;
+    width: 1.05em;
+    margin: 0 0.02em;
+    vertical-align: 0;
+  }
   .logo {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
     line-height: 1;
     user-select: none;
-  }
-  .logo-script {
-    font-family: var(--font-script);
-    color: var(--steel);
-    font-size: 0.95em;
-    margin-bottom: -0.18em;
-    position: relative;
-    z-index: 1;
-    white-space: nowrap;
   }
   .logo-word {
     font-family: var(--font-display);
@@ -59,9 +56,6 @@ const { size = 'sm', tone = 'navy', sub = false } = Astro.props;
   .logo-sm {
     font-size: 22px;
   }
-  .logo-sm .logo-script {
-    font-size: 15px;
-  }
   .logo-md {
     font-size: 38px;
   }
@@ -71,8 +65,5 @@ const { size = 'sm', tone = 'navy', sub = false } = Astro.props;
   .tone-light .logo-word,
   .tone-light .logo-sub {
     color: #fff;
-  }
-  .tone-light .logo-script {
-    color: var(--on-navy-soft);
   }
 </style>

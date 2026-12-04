@@ -20,6 +20,7 @@ const initials = (n: string) =>
 ---
 
 <section class="rating" id="reviews" aria-labelledby="reviews-title">
+  <span class="rating-mark" aria-hidden="true">FLY <svg class="wmark" viewBox="0 0 135 90"><path d="M0 0H26L47 55L74 0H98L54 90H34ZM38 0H59L88 59L109 0H135L103 90H82Z"/></svg>ITH US</span>
   <h2 id="reviews-title" class="sr-only">Google reviews</h2>
   <div class="wrap rating-inner">
     <div class="score" data-reveal>
@@ -102,8 +103,7 @@ const initials = (n: string) =>
     position: relative;
     overflow: hidden;
   }
-  .rating::before {
-    content: 'FLY WITH US';
+  .rating-mark {
     position: absolute;
     right: -2vw;
     top: 0.1em;
@@ -115,6 +115,19 @@ const initials = (n: string) =>
     -webkit-text-stroke: 1px rgba(255, 255, 255, 0.08);
     white-space: nowrap;
     pointer-events: none;
+  }
+  .rating-mark .wmark {
+    height: 0.7em;
+    width: 1.05em;
+    margin: 0 0.02em;
+    vertical-align: 0;
+    overflow: visible;
+  }
+  .rating-mark .wmark path {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.08);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
   }
   .rating-inner {
     position: relative;

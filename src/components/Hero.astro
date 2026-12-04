@@ -6,6 +6,8 @@ import heroSky from '../assets/images/hero-sky.jpg';
 import { heroWidths } from '../data/images';
 
 const word = 'FLY WITH US'.split('');
+// the W from the original logo: two overlapping V's with crossed middle strokes
+const WMARK = '<svg class="wmark" viewBox="0 0 135 90" aria-hidden="true"><path fill="currentColor" d="M0 0H26L47 55L74 0H98L54 90H34ZM38 0H59L88 59L109 0H135L103 90H82Z"/></svg>';
 const ticker = services.map((s) => s.title.toUpperCase());
 
 const lastStar = Math.round((business.rating - Math.floor(business.rating)) * 100) || 100;
@@ -40,7 +42,7 @@ const lastStar = Math.round((business.rating - Math.floor(business.rating)) * 10
         {
           word.map((ch, i) => (
             <span class="ch" style={`--i:${i}`} aria-hidden="true">
-              {ch === ' ' ? ' ' : ch}
+              {ch === 'W' ? <Fragment set:html={WMARK} /> : ch === ' ' ? ' ' : ch}
             </span>
           ))
         }
@@ -191,6 +193,19 @@ const lastStar = Math.round((business.rating - Math.floor(business.rating)) * 10
   .hero-plane {
     filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
   }
+  /* phones: once the plane has landed on its spot it hovers gently instead of flying off */
+  .hero-plane.parked path {
+    animation: plane-hover 4.8s ease-in-out infinite;
+  }
+  @keyframes plane-hover {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-3px);
+    }
+  }
 
   .hero-inner {
     position: relative;
@@ -229,6 +244,12 @@ const lastStar = Math.round((business.rating - Math.floor(business.rating)) * 10
   }
   .hero-title .ch {
     display: inline-block;
+  }
+  .hero-title :global(.wmark) {
+    height: 0.7em;
+    width: 1.05em;
+    margin: 0 0.02em;
+    vertical-align: 0;
   }
   .js .hero-title .ch {
     transform: translateY(110%) rotate(6deg);
@@ -601,31 +622,93 @@ const lastStar = Math.round((business.rating - Math.floor(business.rating)) * 10
       path.setAttribute('mask', 'url(#pathMask)');
 
       const ease = (t: number) => 1 - Math.pow(1 - t, 3);
-      const start = performance.now() + 600;
-      const dur = 3200;
-      // On phones the plane would park over the text, so it flies across and off-screen instead.
-      const idleFrom = window.innerWidth < 760 ? 1 : 0.62;
-      const intro = (now: number) => {
-        const t = Math.max(0, Math.min(1, (now - start) / dur));
-        const e = ease(t) * idleFrom;
-        place(e);
-        reveal.style.strokeDashoffset = `${len * (1 - e)}`;
-        if (t < 1) requestAnimationFrame(intro);
-        else onScroll(follow); // after the intro, scrolling flies the plane on
-      };
-      requestAnimationFrame(intro);
+      const phone = window.matchMedia('(max-width: 759px)').matches;
 
-      // Scrolling the hero flies the plane toward the horizon; does nothing once it's off screen.
-      let last = -1;
-      const follow = () => {
-        const h = window.innerHeight;
-        const k = Math.min(1, Math.max(0, window.scrollY / (h * 0.9)));
-        if (k === last) return;
-        last = k;
-        const e = Math.min(1, idleFrom + (1.02 - idleFrom) * k);
-        place(e);
-        reveal.style.strokeDashoffset = `${len * (1 - e)}`;
-      };
+      if (phone) {
+        // Phones: the wide desktop route is mostly cropped away here, so the plane gets its own
+        // short route inside the open sky between the nav and the headline. It flies it a little
+        // slower than desktop, then parks with a gentle hover instead of leaving the screen.
+        const nav = document.querySelector<HTMLElement>('.nav');
+        const firstLine = document.querySelector<HTMLElement>('.hero-inner')?.firstElementChild as HTMLElement | null;
+        const fit = () => {
+          const box = svg.getBoundingClientRect();
+          const W = box.width;
+          const H = box.height;
+          const k = Math.max(W / 1440, H / 900); // matches preserveAspectRatio="xMidYMid slice"
+          const x0 = 720 - W / (2 * k);
+          const y0 = 450 - H / (2 * k);
+          const top = (nav?.getBoundingClientRect().height ?? 72) + 28;
+          const bottom = Math.max(top + 90, (firstLine ? firstLine.getBoundingClientRect().top - box.top : H * 0.35) - 34);
+          const v = (x: number, y: number) => `${(x0 + x / k).toFixed(1)} ${(y0 + y / k).toFixed(1)}`;
+          const d = `M ${v(W * 0.06, bottom)} C ${v(W * 0.34, bottom)}, ${v(W * 0.5, top + 8)}, ${v(W * 0.84, top + 14)}`;
+          path.setAttribute('d', d);
+          reveal.setAttribute('d', d);
+          // keep the route and plane at full strength down to the headline, then fade
+          const m = `linear-gradient(180deg, #000 0px, #000 ${bottom + 24}px, rgba(0, 0, 0, 0.15) ${bottom + 90}px)`;
+          svg.style.webkitMaskImage = m;
+          svg.style.maskImage = m;
+          return path.getTotalLength();
+        };
+
+        let plen = fit();
+        let at = 0;
+        const placeP = (t: number) => {
+          const p = path.getPointAtLength(t * plen);
+          const q = path.getPointAtLength(Math.min(plen, t * plen + 1));
+          const a = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+          plane.setAttribute('transform', `translate(${p.x} ${p.y}) rotate(${a}) scale(1.25)`);
+          reveal.style.strokeDasharray = `${plen}`;
+          reveal.style.strokeDashoffset = `${plen * (1 - t)}`;
+        };
+        const dur = 5000; // a touch slower than desktop's 3.2s
+        let elapsed = 0;
+        let prev = performance.now() + 600;
+        const fly = (now: number) => {
+          if (now > prev && !motionPaused()) elapsed += now - prev;
+          prev = Math.max(prev, now);
+          const t = Math.min(1, elapsed / dur);
+          at = ease(t);
+          placeP(at);
+          if (t < 1) requestAnimationFrame(fly);
+          else plane.classList.add('parked');
+        };
+        requestAnimationFrame(fly);
+
+        // the phone's address bar resizing the hero shouldn't knock the plane off its route
+        let rz: number | undefined;
+        window.addEventListener('resize', () => {
+          clearTimeout(rz);
+          rz = window.setTimeout(() => {
+            plen = fit();
+            placeP(at);
+          }, 150);
+        });
+      } else {
+        const start = performance.now() + 600;
+        const dur = 3200;
+        const idleFrom = 0.62;
+        const intro = (now: number) => {
+          const t = Math.max(0, Math.min(1, (now - start) / dur));
+          const e = ease(t) * idleFrom;
+          place(e);
+          reveal.style.strokeDashoffset = `${len * (1 - e)}`;
+          if (t < 1) requestAnimationFrame(intro);
+          else onScroll(follow); // after the intro, scrolling flies the plane on
+        };
+        requestAnimationFrame(intro);
+
+        // Scrolling the hero flies the plane toward the horizon; does nothing once it's off screen.
+        let last = -1;
+        const follow = () => {
+          const h = window.innerHeight;
+          const k = Math.min(1, Math.max(0, window.scrollY / (h * 0.9)));
+          if (k === last) return;
+          last = k;
+          const e = Math.min(1, idleFrom + (1.02 - idleFrom) * k);
+          place(e);
+          reveal.style.strokeDashoffset = `${len * (1 - e)}`;
+        };
+      }
     }
   }
 
