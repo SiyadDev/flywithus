@@ -3,7 +3,19 @@ import Icon from './Icon.astro';
 import SplitHeading from './SplitHeading.astro';
 import { Picture } from 'astro:assets';
 import { business, wa } from '../data/site';
-import office from '../assets/images/office.webp';
+import imgOffice from '../assets/images/office.webp';
+import imgReception from '../assets/images/office/reception.jpg';
+import imgDesk from '../assets/images/office/front-desk.jpg';
+import imgInside from '../assets/images/office/inside.jpg';
+import imgSign from '../assets/images/office/sign.jpg';
+
+const shots = [
+  { src: imgOffice, cap: 'Our office', alt: 'Inside the Fly With Us Tours & Travels office' },
+  { src: imgReception, cap: 'Reception', alt: 'Reception desk under the Fly With Us Tours & Travels sign' },
+  { src: imgDesk, cap: 'Front desk', alt: 'Front desk computers at the Fly With Us office' },
+  { src: imgInside, cap: 'Inside the office', alt: 'Wide view of the office: the counter, sofa, windows and clocks set to India and UAE time' },
+  { src: imgSign, cap: 'Our sign', alt: 'Fly With Us Tours & Travels sign on the office wall' },
+];
 ---
 
 <section class="section visit" id="visit">
@@ -19,9 +31,24 @@ import office from '../assets/images/office.webp';
     </div>
 
     <div class="visit-grid">
-      <figure class="office" data-reveal="clip">
-        <Picture src={office} formats={['avif', 'webp']} fallbackFormat="jpg" widths={[480, 800, 1200]} sizes="(min-width: 960px) 55vw, 100vw" alt="Inside the Fly With Us Tours & Travels office" loading="lazy" decoding="async" data-parallax-img />
-        <figcaption class="mono">Our office</figcaption>
+      <figure class="office" data-reveal="clip" data-office>
+        {
+          shots.map((s, i) => (
+            <div class={`office-shot${i === 0 ? ' on' : ''}`} data-shot aria-hidden={i === 0 ? undefined : 'true'}>
+              <Picture src={s.src} formats={['avif', 'webp']} fallbackFormat="jpg" widths={[480, 800, 1200, 1600]} sizes="(min-width: 960px) 55vw, 100vw" alt={s.alt} loading="lazy" decoding="async" data-parallax-img />
+            </div>
+          ))
+        }
+        <figcaption class="mono" data-office-cap>{shots[0].cap}</figcaption>
+        <div class="office-dots" role="group" aria-label="Office photos">
+          {
+            shots.map((s, i) => (
+              <button type="button" class={i === 0 ? 'on' : undefined} aria-label={`Show photo: ${s.cap}`} aria-pressed={i === 0 ? 'true' : 'false'} data-dot={i} data-cap={s.cap}>
+                <span />
+              </button>
+            ))
+          }
+        </div>
       </figure>
 
       <div class="card-contact" data-reveal style="--d:2">
@@ -84,6 +111,15 @@ import office from '../assets/images/office.webp';
     overflow: hidden;
     min-height: 340px;
   }
+  .office-shot {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.9s var(--ease-out);
+  }
+  .office-shot.on {
+    opacity: 1;
+  }
   .office :global(picture) {
     display: contents;
   }
@@ -94,7 +130,45 @@ import office from '../assets/images/office.webp';
     height: 112%;
     object-fit: cover;
   }
+  .office-dots {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 2;
+    display: flex;
+  }
+  .office-dots button {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .office-dots span {
+    display: block;
+    width: 16px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.6);
+    box-shadow: 0 1px 4px rgba(5, 13, 58, 0.45);
+    transition:
+      width 0.3s var(--ease-out),
+      background-color 0.3s;
+  }
+  .office-dots button.on span {
+    width: 26px;
+    background: var(--signal);
+  }
+  .office-dots button:focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: -2px;
+    border-radius: 6px;
+  }
   .office figcaption {
+    z-index: 2;
     position: absolute;
     left: 16px;
     bottom: 16px;
@@ -197,3 +271,51 @@ import office from '../assets/images/office.webp';
     filter: saturate(0.85) contrast(1.02);
   }
 </style>
+
+<script>
+  import { whileVisible, motionPaused, reduceMotion } from '../scripts/frame';
+
+  // Office photos crossfade on their own while the section is on screen; picking one stops that.
+  const fig = document.querySelector<HTMLElement>('[data-office]');
+  if (fig) {
+    const shots = [...fig.querySelectorAll<HTMLElement>('[data-shot]')];
+    const dots = [...fig.querySelectorAll<HTMLButtonElement>('[data-dot]')];
+    const cap = fig.querySelector<HTMLElement>('[data-office-cap]')!;
+    let cur = 0;
+    let picked = false;
+    let hovering = false;
+    const show = (n: number) => {
+      cur = (n + shots.length) % shots.length;
+      shots.forEach((s, i) => {
+        s.classList.toggle('on', i === cur);
+        if (i === cur) s.removeAttribute('aria-hidden');
+        else s.setAttribute('aria-hidden', 'true');
+      });
+      dots.forEach((d, i) => {
+        d.classList.toggle('on', i === cur);
+        d.setAttribute('aria-pressed', String(i === cur));
+      });
+      cap.textContent = dots[cur].dataset.cap ?? '';
+    };
+    dots.forEach((d, i) =>
+      d.addEventListener('click', () => {
+        picked = true;
+        show(i);
+      }),
+    );
+    fig.addEventListener('pointerenter', () => (hovering = true));
+    fig.addEventListener('pointerleave', () => (hovering = false));
+    if (!reduceMotion) {
+      let timer: number | undefined;
+      whileVisible(
+        fig,
+        () => {
+          timer = window.setInterval(() => {
+            if (!picked && !hovering && !motionPaused()) show(cur + 1);
+          }, 5000);
+        },
+        () => clearInterval(timer),
+      );
+    }
+  }
+</script>
