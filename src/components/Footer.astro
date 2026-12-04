@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro';
 import Logo from './Logo.astro';
-import { business, services, wa, photoCredits } from '../data/site';
+import { business, services, wa, photoCredits, developer } from '../data/site';
 const year = new Date().getFullYear();
 ---
 
@@ -39,7 +39,10 @@ const year = new Date().getFullYear();
     </div>
 
     <div class="foot-bottom">
-      <span>© {year} {business.fullName}. All rights reserved.</span>
+      <span>
+        © {year} {business.fullName}. All rights reserved.
+        <span class="dev">Website by <a href={developer.url} target="_blank" rel="noopener nofollow">{developer.name}</a></span>
+      </span>
       <button class="motion-toggle" type="button" data-motion-toggle aria-pressed="false">
         <span class="when-moving">Pause motion</span>
         <span class="when-paused">Play motion</span>
@@ -197,6 +200,19 @@ const year = new Date().getFullYear();
   }
   :global(.motion-paused) .motion-toggle .when-paused {
     display: inline;
+  }
+  .dev {
+    display: block;
+    margin-top: 0.35rem;
+    color: rgba(255, 255, 255, 0.5);
+  }
+  .dev a {
+    color: rgba(255, 255, 255, 0.75);
+    text-underline-offset: 3px;
+    transition: color 0.3s;
+  }
+  .dev a:hover {
+    color: #fff;
   }
   .credits summary {
     cursor: pointer;

@@ -13,7 +13,7 @@ import '@fontsource/great-vibes/latin-400.css';
 import montserrat900 from '@fontsource/montserrat/files/montserrat-latin-900-normal.woff2?url';
 import '../styles/global.css';
 import { getImage } from 'astro:assets';
-import { business, asset } from '../data/site';
+import { business, asset, developer } from '../data/site';
 import heroSky from '../assets/images/hero-sky.jpg';
 import { heroWidths } from '../data/images';
 
@@ -61,6 +61,7 @@ const jsonLd = {
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="author" content={developer.name} />
     <meta name="theme-color" content="#0b1f7e" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />

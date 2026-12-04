@@ -43,7 +43,10 @@ export const business = {
     'https://www.google.com/maps/dir/?api=1&destination=Fly+With+Us+Tours+%26+Travels+Mannarkkad',
 };
 
-export const wa = (text: string) =>
+/** Developer credit, shown in the footer and the page's author tag. */
+export const developer = { name: 'Siyad Rahman', url: 'https://siyadrahman.com' };
+
+export const wa =(text: string) =>
   `https://wa.me/${business.whatsapp}?text=${encodeURIComponent(text)}`;
 
 export type Service = {
