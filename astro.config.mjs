@@ -8,5 +8,8 @@ export default defineConfig({
   site: process.env.SITE_URL || 'https://flywithustravels.com',
   base: process.env.BASE_PATH || '/',
   integrations: [sitemap()],
+  // One page, poorly cached host: shipping the CSS inside the HTML saves a full round trip
+  // before first paint (the stylesheet was render-blocking on its own request).
+  build: { inlineStylesheets: 'always' },
   server: { port: 4321 },
 });

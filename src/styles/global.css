@@ -49,8 +49,8 @@
   --label: 0.75rem;
   --label-form: 0.8125rem;
 
-  --font-display: 'Montserrat', 'Montserrat Fallback', system-ui, sans-serif;
-  --font-body: 'Archivo', 'Archivo Fallback', system-ui, sans-serif;
+  --font-display: 'Montserrat Variable', 'Montserrat Fallback', system-ui, sans-serif;
+  --font-body: 'Archivo Variable', 'Archivo Fallback', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --font-script: 'Great Vibes', cursive;
 
@@ -61,6 +61,15 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Script face, subset to basic Latin + typographic punctuation (was 42KB, now ~24KB) */
+@font-face {
+  font-family: 'Great Vibes';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/great-vibes-subset.woff') format('woff');
 }
 
 /* Size-adjusted local fallbacks: keep line breaks stable while web fonts load */
@@ -398,6 +407,44 @@ h3 {
 }
 .js .split-words.in .w > span {
   transform: none;
+}
+
+/* Scroll-linked parallax as CSS scroll-driven animations: they run on the compositor, so they
+   stay smooth even while scripts are busy. Browsers without support fall back to motion.ts. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-parallax] {
+      animation: parallax-hero linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 100lvh;
+    }
+    figure:has([data-parallax-img]) {
+      view-timeline: --parallax-fig block;
+    }
+    [data-parallax-img] {
+      animation: parallax-img linear both;
+      animation-timeline: --parallax-fig;
+    }
+  }
+}
+@keyframes parallax-hero {
+  to {
+    transform: translate3d(0, 25lvh, 0); /* scrollY × 0.25 across the first screen */
+  }
+}
+@keyframes parallax-img {
+  from {
+    transform: translate3d(0, -30px, 0);
+  }
+  to {
+    transform: translate3d(0, 30px, 0);
+  }
+}
+
+/* Looping decoration (tickers, marquees, blinkers) rests while off screen; motion.ts toggles this. */
+.loop-off,
+.loop-off * {
+  animation-play-state: paused !important;
 }
 
 /* Reduced motion: drop movement (translate/scale/parallax/marquees), keep short fades

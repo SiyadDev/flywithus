@@ -88,6 +88,14 @@ const links = [
     color: var(--ink);
     box-shadow: 0 1px 0 var(--rule);
   }
+  /* phones: re-blurring the page under the bar every scroll frame is costly and barely visible */
+  @media (max-width: 759px), (hover: none) {
+    .nav.scrolled {
+      background: rgba(246, 244, 239, 0.97);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
   .nav.scrolled :global(.logo-word) {
     color: var(--navy);
   }

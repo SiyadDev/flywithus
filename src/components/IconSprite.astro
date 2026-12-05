@@ -1,0 +1,8 @@
+---
+// Every icon's artwork, once per page. <Icon> points at these symbols with <use>.
+import { paths } from '../data/icons';
+---
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  {Object.entries(paths).map(([name, body]) => <symbol id={`i-${name}`} viewBox="0 0 24 24" set:html={body} />)}
+</svg>

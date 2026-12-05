@@ -60,7 +60,9 @@ document.querySelectorAll('[data-count-to]').forEach((el) => countIO.observe(el)
 
 // Parallax: one shared scroll listener; reads all rects first, then writes, and skips
 // anything off screen (the hero layer stops once the hero has scrolled away).
-if (!reduce) {
+// Browsers with scroll-driven animations do the parallax in CSS (global.css), off the main thread.
+const cssParallax = CSS.supports?.('animation-timeline: view()') ?? false;
+if (!reduce && !cssParallax) {
   const layers = [...document.querySelectorAll<HTMLElement>('[data-parallax]')].map((el) => ({
     el,
     speed: Number(el.dataset.parallax),
@@ -87,3 +89,10 @@ if (!reduce) {
   });
 }
 
+
+// Looping decoration only animates while it's on screen (saves battery on phones).
+const loopIO = new IntersectionObserver(
+  (entries) => entries.forEach((e) => e.target.classList.toggle('loop-off', !e.isIntersecting)),
+  { rootMargin: '100px 0px' },
+);
+document.querySelectorAll('[data-loop]').forEach((el) => loopIO.observe(el));
